@@ -8,9 +8,18 @@ import {
   methodNotAllowed,
   type Env,
 } from "../_lib/words";
+import { findKanjiWord, isKanjiWord } from "../_lib/kanji";
 
 export const onRequestOptions = () => handleOptions();
 export const onRequest = methodNotAllowed;
+
+function decodeParam(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
 
 async function handle(
   ctx: EventContext<Env, string, unknown>,
@@ -18,7 +27,13 @@ async function handle(
 ) {
   const url = new URL(ctx.request.url);
   const fromBody = pickString(body, url, "word");
-  const word = (fromBody ?? String(ctx.params.word ?? "")).toLowerCase();
+  const raw = fromBody ?? decodeParam(String(ctx.params.word ?? ""));
+  if (isKanjiWord(raw)) {
+    const entry = await findKanjiWord(ctx, raw);
+    if (!entry) return json({ word: raw, exists: false, type: "kanji" }, 404);
+    return json({ word: raw, exists: true, type: "kanji", length: [...raw].length, ...entry });
+  }
+  const word = raw.toLowerCase();
   if (!word) return errorJson("word is required");
   const words = await loadWords(ctx);
   const exists = words.includes(word);
