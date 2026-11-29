@@ -4,12 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "mkdir -p public && cp data/words.txt public/words.txt && rm -rf public/kanji && cp -R data/kanji public/kanji",
+    "build": "LC_ALL=C sort -c -u data/words.txt && mkdir -p public && cp data/words.txt data/kanji.txt public/",
     "update:kanji": "node scripts/build-kanji.mjs",
-    "dev": "npm run build && wrangler pages dev public --port 8788",
-    "deploy": "npm run build && wrangler pages deploy public --project-name=word-api"
-  },
-  "devDependencies": {
-    "wrangler": "^4.168.0"
+    "dev": "npm run build && npx --yes wrangler@4.168.0 pages dev public --port 8788",
+    "deploy": "npm run build && npx --yes wrangler@4.168.0 pages deploy public --project-name=word-api"
   }
 }

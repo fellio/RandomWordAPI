@@ -1,1 +1,1 @@
-export { onRequest, onRequestGet, onRequestOptions, onRequestPost } from "../word";
+export { onRequest, onRequestGet, onRequestHead, onRequestOptions, onRequestPost } from "../word";

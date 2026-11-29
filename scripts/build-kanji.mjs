@@ -1,5 +1,5 @@
-import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -7,8 +7,8 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip, createInflateRaw, gunzipSync } from "node:zlib";
 
-const SHARD_COUNT = 128;
-const OUT_DIR = new URL("../data/kanji/", import.meta.url);
+const OUT_FILE = new URL("../data/kanji.txt", import.meta.url);
+const SOURCE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const USER_AGENT = "word-api-kanji-builder/1.0 (https://github.com/fellio/RandomWordAPI)";
 const URLS = {
   jmdict: "https://www.edrdg.org/pub/Nihongo/JMdict_e.gz",
@@ -25,10 +25,9 @@ const WIKTIONARY = {
   pt: "Japonês", cs: "japonština", it: "Giapponese", nl: "Japans", el: "Japanese", de: "Japanisch",
   pl: "język japoński", vi: "Tiếng Nhật", ms: "Bahasa Jepun", th: "ญี่ปุ่น",
 };
-const WIKIDATA_QUERY = `SELECT ?l ?lemma ?gloss WHERE {
+const WIKIDATA_QUERY = `SELECT ?lemma WHERE {
   ?l dct:language wd:Q5287 ; wikibase:lemma ?lemma ; wikibase:lexicalCategory ?category .
-  FILTER(?category != wd:Q147276)
-  OPTIONAL { ?l ontolex:sense/skos:definition ?gloss . FILTER(LANG(?gloss) = "en" || LANG(?gloss) = "ja") }
+  FILTER(?category != wd:Q147276 && LANG(?lemma) = "ja")
 }`;
 const SUDACHI_FILES = ["small_lex", "core_lex", "notcore_lex"];
 const IPADIC_FILES = [
@@ -42,38 +41,19 @@ const UNIDIC_POS = new Set(["名詞", "代名詞", "形状詞", "副詞", "連�
 const IPADIC_POS = new Set(["名詞", "副詞", "連体詞", "接続詞", "感動詞"]);
 const EXCLUDED_POS2 = new Set(["固有名詞", "接尾"]);
 const SKIPPED_WIKTIONARY_POS = new Set(["character", "name", "symbol"]);
-const WIKTIONARY_READING_TAGS = new Set(["hiragana", "katakana", "transliteration", "canonical", "alternative"]);
-const KANJI_WORD = /^\p{Script=Han}+$/u;
-const KANA = /^[\u3041-\u3096\u309D\u309E\u30A1-\u30FA\u30FC-\u30FE]+$/;
-const READING_ONLY_GLOSS = /^（[^）]*）$/;
+const KANJI_WORD = /^[\p{Unified_Ideograph}々〇〻]+$/u;
 const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
 const words = new Map();
 
-function add(word, source, readings, en = [], ja = []) {
-  if (!KANJI_WORD.test(word)) return;
-  let entry = words.get(word);
-  if (!entry) words.set(word, (entry = { readings: new Map(), en: [], ja: [], sources: new Set() }));
-  entry.sources.add(source);
-  const keepSpelling = source === "jmdict" || source.startsWith("wiktionary-");
-  for (const r of readings) {
-    if (!KANA.test(r)) continue;
-    const key = toHiragana(r);
-    if (!entry.readings.has(key)) entry.readings.set(key, keepSpelling ? r : key);
-  }
-  addMeanings(entry, "en", source, en);
-  addMeanings(entry, "ja", source, ja);
+function add(word, source) {
+  const normalized = word?.normalize("NFC");
+  if (!normalized || !KANJI_WORD.test(normalized)) return;
+  if (!words.has(normalized)) words.set(normalized, new Set());
+  words.get(normalized).add(source);
 }
 
-function addMeanings(entry, lang, source, list) {
-  if (!list.length || (entry[`${lang}From`] ?? source) !== source) return;
-  entry[`${lang}From`] = source;
-  for (const m of list) if (!entry[lang].includes(m)) entry[lang].push(m);
-}
-
-const toHiragana = (s) => s.replace(/[\u30A1-\u30F6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 const unescapeXml = (s) => s.replace(/&(amp|lt|gt|quot|apos);/g, (_, e) => XML_ENTITIES[e]);
-const allTags = (body, re) => [...body.matchAll(re)].map((m) => unescapeXml(m[1]));
 const lines = (stream) => createInterface({ input: stream, crlfDelay: Infinity });
 
 async function fetchOk(url, init) {
@@ -82,9 +62,10 @@ async function fetchOk(url, init) {
   return res;
 }
 
-async function download(dir, name, url, init) {
+async function download(dir, name, url, { init, versioned = false } = {}) {
   const path = join(dir, name);
-  if (existsSync(path)) return path;
+  const cached = await stat(path).catch(() => null);
+  if (cached && (versioned || Date.now() - cached.mtimeMs < SOURCE_MAX_AGE_MS)) return path;
   const resolved = typeof url === "function" ? await url() : url;
   console.error(`fetching ${resolved.slice(0, 120)}`);
   const res = await fetchOk(resolved, init);
@@ -152,78 +133,39 @@ async function untar(stream, wanted) {
 }
 
 function readJmdict(xml) {
-  for (const [, body] of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
-    const rebs = allTags(body, /<r_ele>([\s\S]*?)<\/r_ele>/g).map((r) => ({
-      reb: allTags(r, /<reb>([^<]+)</g)[0],
-      noKanji: r.includes("<re_nokanji"),
-      restr: allTags(r, /<re_restr>([^<]+)</g),
-    }));
-    const senses = allTags(body, /<sense>([\s\S]*?)<\/sense>/g).map((s) => ({
-      stagk: allTags(s, /<stagk>([^<]+)</g),
-      gloss: allTags(s, /<gloss[^>]*>([^<]+)</g).join("; "),
-    }));
-    for (const k of allTags(body, /<k_ele>([\s\S]*?)<\/k_ele>/g)) {
-      if (k.includes("&sK;")) continue;
-      const keb = allTags(k, /<keb>([^<]+)</g)[0];
-      const readings = rebs.filter((r) => !r.noKanji && (!r.restr.length || r.restr.includes(keb))).map((r) => r.reb);
-      const en = senses.filter((s) => s.gloss && (!s.stagk.length || s.stagk.includes(keb))).map((s) => s.gloss);
-      add(keb, "jmdict", readings, en);
-    }
+  for (const [, k] of xml.matchAll(/<k_ele>([\s\S]*?)<\/k_ele>/g)) {
+    if (!k.includes("&sK;")) add(unescapeXml(k.match(/<keb>([^<]+)</)[1]), "jmdict");
   }
 }
 
 async function readWiktionary(path, edition) {
-  const source = `wiktionary-${edition}`;
   for await (const line of lines(createReadStream(path))) {
     if (!line) continue;
     const e = JSON.parse(line);
-    if (e.lang_code !== "ja" || SKIPPED_WIKTIONARY_POS.has(e.pos) || !KANJI_WORD.test(e.word ?? "")) continue;
-    const readings = [];
-    for (const f of e.forms ?? []) {
-      if (f.ruby?.length && f.ruby.map(([base]) => base).join("") === e.word) readings.push(f.ruby.map(([, r]) => r).join(""));
-      else if (f.tags?.length && f.tags.every((t) => WIKTIONARY_READING_TAGS.has(t))) readings.push(f.form);
-    }
-    const glosses = (e.senses ?? []).map((s) => s.glosses?.at(-1)).filter((g) => g && !READING_ONLY_GLOSS.test(g));
-    add(e.word, source, readings, edition === "en" ? glosses : [], edition === "ja" ? glosses : []);
+    if (e.lang_code === "ja" && !SKIPPED_WIKTIONARY_POS.has(e.pos)) add(e.word, `wiktionary-${edition}`);
   }
 }
 
 function readWordnet(xml) {
-  const definitions = new Map();
-  for (const [, id, body] of xml.matchAll(/<Synset id="([^"]+)"[^>]*>([\s\S]*?)<\/Synset>/g)) {
-    const defs = allTags(body, /<Definition>([^<]+)<\/Definition>/g);
-    if (defs.length) definitions.set(id, defs);
-  }
   for (const [, body] of xml.matchAll(/<LexicalEntry [^>]*>([\s\S]*?)<\/LexicalEntry>/g)) {
-    const lemma = unescapeXml(body.match(/<Lemma writtenForm="([^"]+)"/)[1]);
-    const forms = [...body.matchAll(/<Form writtenForm="([^"]+)"(?: script="([a-z]+)")?/g)];
-    const readings = forms.filter(([, , script]) => script).map(([, form]) => unescapeXml(form));
-    const variants = forms.filter(([, , script]) => !script).map(([, form]) => unescapeXml(form));
-    const ja = [...new Set([...body.matchAll(/synset="([^"]+)"/g)].flatMap(([, id]) => definitions.get(id) ?? []))];
-    for (const word of [lemma, ...variants]) add(word, "wordnet", readings, [], ja);
+    add(unescapeXml(body.match(/<Lemma writtenForm="([^"]+)"/)[1]), "wordnet");
+    for (const [, form, script] of body.matchAll(/<Form writtenForm="([^"]+)"(?: script="([a-z]+)")?/g)) {
+      if (!script) add(unescapeXml(form), "wordnet");
+    }
   }
 }
 
 function readWikidata(json) {
-  const lexemes = new Map();
-  for (const { l, lemma, gloss } of JSON.parse(json).results.bindings) {
-    if (!lexemes.has(l.value)) lexemes.set(l.value, { kanji: new Set(), readings: new Set(), en: new Set(), ja: new Set() });
-    const lex = lexemes.get(l.value);
-    const lang = lemma["xml:lang"];
-    if (lang === "ja") lex.kanji.add(lemma.value);
-    else if (lang?.startsWith("ja-")) lex.readings.add(lemma.value);
-    if (gloss?.["xml:lang"] === "en" || gloss?.["xml:lang"] === "ja") lex[gloss["xml:lang"]].add(gloss.value);
-  }
-  for (const lex of lexemes.values()) {
-    for (const word of lex.kanji) add(word, "wikidata", [...lex.readings], [...lex.en], [...lex.ja]);
+  for (const { lemma } of JSON.parse(json).results.bindings) {
+    if (lemma["xml:lang"] === "ja") add(lemma.value, "wikidata");
   }
 }
 
 async function readMorph(rows, source, posSet, parse) {
   for await (const line of rows) {
     if (!line) continue;
-    const [word, pos1, pos2, reading] = parse(line);
-    if (posSet.has(pos1) && !EXCLUDED_POS2.has(pos2)) add(word, source, [reading]);
+    const [word, pos1, pos2] = parse(line);
+    if (posSet.has(pos1) && !EXCLUDED_POS2.has(pos2)) add(word, source);
   }
 }
 
@@ -248,24 +190,6 @@ async function wiktionaryUrl(edition) {
   return base + file;
 }
 
-function shardOf(word) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < word.length; i++) h = Math.imul(h ^ word.charCodeAt(i), 0x01000193);
-  return (h >>> 0) % SHARD_COUNT;
-}
-
-function toJson(word, e) {
-  const out = { word };
-  if (e.readings.size) out.readings = [...e.readings.values()];
-  if (e.en.length || e.ja.length) {
-    out.meanings = {};
-    if (e.en.length) out.meanings.en = e.en;
-    if (e.ja.length) out.meanings.ja = e.ja;
-  }
-  out.sources = [...e.sources];
-  return JSON.stringify(out);
-}
-
 const dir = process.env.KANJI_SOURCES ?? (await mkdtemp(join(tmpdir(), "word-api-kanji-")));
 await mkdir(dir, { recursive: true });
 const sudachiRelease = await latestSudachiRelease();
@@ -273,13 +197,15 @@ const wiktionaryEditions = Object.keys(WIKTIONARY);
 const [jmdictPath, wordnetPath, wikidataPath, unidicPath, openJTalkPath, ...rest] = await Promise.all([
   download(dir, "JMdict_e.gz", URLS.jmdict),
   download(dir, "wordnet-ja.xml", latestWordnetXml),
-  download(dir, "wikidata-lexemes.json", `${URLS.wikidata}?query=${encodeURIComponent(WIKIDATA_QUERY)}`, {
-    headers: { accept: "application/sparql-results+json" },
+  download(dir, "wikidata-lemmas.json", `${URLS.wikidata}?query=${encodeURIComponent(WIKIDATA_QUERY)}`, {
+    init: { headers: { accept: "application/sparql-results+json" } },
   }),
-  download(dir, "unidic-mecab-2.1.2_src.zip", URLS.unidic),
-  download(dir, "open_jtalk-1.11.tar.gz", URLS.openJTalk),
+  download(dir, "unidic-mecab-2.1.2_src.zip", URLS.unidic, { versioned: true }),
+  download(dir, "open_jtalk-1.11.tar.gz", URLS.openJTalk, { versioned: true }),
   ...wiktionaryEditions.map((ed) => download(dir, `wiktionary-${ed}.jsonl`, () => wiktionaryUrl(ed))),
-  ...SUDACHI_FILES.map((f) => download(dir, `sudachi-${sudachiRelease}-${f}.zip`, `${URLS.sudachi}/${sudachiRelease}/${f}.zip`)),
+  ...SUDACHI_FILES.map((f) =>
+    download(dir, `sudachi-${sudachiRelease}-${f}.zip`, `${URLS.sudachi}/${sudachiRelease}/${f}.zip`, { versioned: true }),
+  ),
   ...IPADIC_FILES.map((f) => download(dir, `ipadic-${f}.csv`, `${URLS.ipadic}${f}.csv`)),
   ...["id.def", ...MOZC_FILES].map((f) => download(dir, `mozc-${f}`, `${URLS.mozc}${f}`)),
 ]);
@@ -293,30 +219,28 @@ readJmdict(gunzipSync(await readFile(jmdictPath)).toString("utf8"));
 for (const [i, edition] of wiktionaryEditions.entries()) {
   console.error(`reading ${edition}.wiktionary`);
   await readWiktionary(wiktionaryPaths[i], edition);
-  if (edition === "en") {
-    console.error("reading Japanese WordNet");
-    readWordnet(await readFile(wordnetPath, "utf8"));
-    console.error("reading Wikidata lexemes");
-    readWikidata(await readFile(wikidataPath, "utf8"));
-  }
 }
+console.error("reading Japanese WordNet");
+readWordnet(await readFile(wordnetPath, "utf8"));
+console.error("reading Wikidata lexemes");
+readWikidata(await readFile(wikidataPath, "utf8"));
 for (const path of sudachiPaths) {
   console.error(`reading ${path}`);
   await readMorph(lines(zipEntry(await readFile(path), ".csv")), "sudachi", UNIDIC_POS, (l) => {
     const c = l.split(",");
-    return [c[4] || c[0], c[5], c[6], c[11]];
+    return [c[4] || c[0], c[5], c[6]];
   });
 }
 console.error("reading UniDic");
 await readMorph(lines(zipEntry(await readFile(unidicPath), "/lex.csv")), "unidic", UNIDIC_POS, (l) => {
   const c = l.split(",");
-  return [c[0], c[4], c[5], c[10]];
+  return [c[0], c[4], c[5]];
 });
 console.error("reading Open JTalk (UniDic-CSJ, NAIST-jdic)");
 const openJTalk = await untar(createReadStream(openJTalkPath).pipe(createGunzip()), OPEN_JTALK_FILES);
 const ipadicColumns = (l) => {
   const c = l.split(",");
-  return [c[0], c[4], c[5], c[11]];
+  return [c[0], c[4], c[5]];
 };
 await readMorph(openJTalk.get(OPEN_JTALK_FILES[1]).split("\n"), "unidic-csj", IPADIC_POS, ipadicColumns);
 await readMorph(openJTalk.get(OPEN_JTALK_FILES[0]).split("\n"), "naist-jdic", IPADIC_POS, ipadicColumns);
@@ -332,36 +256,15 @@ const mozcPos = new Map(
 );
 for (const path of mozcPaths) {
   await readMorph((await readFile(path, "utf8")).split("\n"), "mozc", IPADIC_POS, (l) => {
-    const [reading, lid, , , word] = l.split("\t");
+    const [, lid, , , word] = l.split("\t");
     const [pos1, pos2] = mozcPos.get(lid) ?? [];
-    return [word, pos1, pos2, reading];
+    return [word, pos1, pos2];
   });
 }
 
-const shards = Array.from({ length: SHARD_COUNT }, () => []);
-for (const word of [...words.keys()].sort()) shards[shardOf(word)].push(toJson(word, words.get(word)));
-await rm(OUT_DIR, { recursive: true, force: true });
-await mkdir(OUT_DIR, { recursive: true });
-await Promise.all(
-  shards.map((s, i) => writeFile(new URL(`${i.toString(16).padStart(2, "0")}.jsonl`, OUT_DIR), s.join("\n") + "\n")),
-);
-await writeFile(new URL("index.json", OUT_DIR), JSON.stringify({ total: words.size, shards: shards.map((s) => s.length) }) + "\n");
+await writeFile(OUT_FILE, [...words.keys()].sort().join("\n") + "\n");
 if (!process.env.KANJI_SOURCES) await rm(dir, { recursive: true, force: true });
 
-const count = (pred) => [...words.values()].filter(pred).length;
 const bySource = {};
-for (const e of words.values()) for (const s of e.sources) bySource[s] = (bySource[s] ?? 0) + 1;
-console.error(
-  JSON.stringify(
-    {
-      sudachiRelease,
-      total: words.size,
-      bySource,
-      withReadings: count((e) => e.readings.size),
-      withEnglish: count((e) => e.en.length),
-      withJapanese: count((e) => e.ja.length),
-    },
-    null,
-    2,
-  ),
-);
+for (const sources of words.values()) for (const s of sources) bySource[s] = (bySource[s] ?? 0) + 1;
+console.error(JSON.stringify({ sudachiRelease, total: words.size, bySource }, null, 2));

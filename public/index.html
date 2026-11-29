@@ -53,7 +53,8 @@
 <p data-i18n="intro"></p>
 
 <div id="word">...</div>
-<button id="btn" data-i18n="button"></button>
+<button id="btn-en" data-i18n="buttonEn"></button>
+<button id="btn-ja" data-i18n="buttonJa"></button>
 <pre id="out"></pre>
 
 <h2 data-i18n="endpoints"></h2>
@@ -61,14 +62,15 @@
 <table>
   <tr><th data-i18n="thMethod"></th><th data-i18n="thDesc"></th></tr>
   <tr><td><code>GET/POST /word</code></td><td data-i18n="epWord"></td></tr>
-  <tr><td><code>GET/POST /all</code></td><td data-i18n="epAll"></td></tr>
-  <tr><td><code>GET/POST /search?q=app</code></td><td data-i18n="epSearch"></td></tr>
   <tr><td><code>GET/POST /random/english</code></td><td data-i18n="epRandomEn"></td></tr>
   <tr><td><code>GET/POST /random/japanese</code></td><td data-i18n="epRandomJa"></td></tr>
+  <tr><td><code>GET/POST /all/english</code></td><td data-i18n="epAllEn"></td></tr>
+  <tr><td><code>GET/POST /all/japanese</code></td><td data-i18n="epAllJa"></td></tr>
+  <tr><td><code>GET/POST /search/english?q=app</code></td><td data-i18n="epSearchEn"></td></tr>
+  <tr><td><code>GET/POST /search/japanese?q=快</code></td><td data-i18n="epSearchJa"></td></tr>
   <tr><td><code>GET/POST /words/:word</code></td><td data-i18n="epWords"></td></tr>
-  <tr><td><code>GET/POST /words/:kanji</code></td><td data-i18n="epKanji"></td></tr>
   <tr><td><code>GET /words.txt</code></td><td data-i18n="epRaw"></td></tr>
-  <tr><td><code>GET /kanji/00.jsonl</code></td><td data-i18n="epKanjiRaw"></td></tr>
+  <tr><td><code>GET /kanji.txt</code></td><td data-i18n="epKanjiRaw"></td></tr>
 </table>
 </div>
 
@@ -78,39 +80,43 @@
 const I18N = {
   en: {
     title: "Word API",
-    intro: "A tiny REST API that returns random words from a 670,741-word English list.",
-    button: "Random word",
+    intro: "A tiny REST API that returns random words from a 670,741-word English list and a 290,586-word list of Japanese words written only in kanji.",
+    buttonEn: "Random English word",
+    buttonJa: "Random Japanese word",
     endpoints: "Endpoints",
     thMethod: "Method &amp; Path",
     thDesc: "Description",
-    epWord: "Returns one random word. Use <code>?count=N</code> (1-100) for several. POST accepts a JSON body.",
-    epAll: "Paginates the full list with <code>?limit=100&amp;offset=0</code> (limit up to 1000).",
-    epSearch: "Searches words with <code>mode=prefix|contains|suffix</code> and optional <code>limit</code>.",
-    epWords: "Checks whether a word exists in the list.",
+    epWord: "Returns one random English word. Use <code>?count=N</code> (1-100) for several. POST accepts a JSON body.",
     epRandomEn: "Same as <code>/word</code>.",
-    epRandomJa: "Returns a random Japanese word written only in kanji with its readings and meanings. Use <code>?count=N</code> (1-100) for several.",
-    epKanji: "Looks up a Japanese word written only in kanji, such as 快晴 (290,650 words), and returns its readings and English/Japanese meanings. Kanji words never appear in the English endpoints.",
-    epRaw: "Raw data, one word per line.",
-    epKanjiRaw: "Raw kanji-word data in 128 shards (<code>00</code>–<code>7f</code>, CC BY-SA 4.0).",
-    credits: "Kanji word data uses the <a href='https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project'>JMdict</a> dictionary file, the property of the <a href='https://www.edrdg.org/'>Electronic Dictionary Research and Development Group</a>, used in conformance with the Group's <a href='https://www.edrdg.org/edrdg/licence.html'>licence</a>, together with <a href='https://www.wiktionary.org/'>Wiktionary</a> (18 language editions, via <a href='https://kaikki.org/'>Kaikki.org</a>), <a href='https://bond-lab.github.io/wnja/'>Japanese WordNet</a>, <a href='https://www.wikidata.org/wiki/Wikidata:Lexicographical_data'>Wikidata</a>, <a href='https://github.com/WorksApplications/SudachiDict'>SudachiDict</a>, <a href='https://github.com/google/mozc'>Mozc</a>, <a href='https://clrd.ninjal.ac.jp/unidic/'>UniDic</a>, <a href='https://open-jtalk.sourceforge.net/'>NAIST-jdic and UniDic-CSJ</a> and <a href='https://github.com/taku910/mecab/tree/master/mecab-ipadic'>IPAdic</a>. The kanji word data is licensed under <a href='https://creativecommons.org/licenses/by-sa/4.0/'>CC BY-SA 4.0</a>."
+    epRandomJa: "Same as <code>/word</code>, for Japanese words written only in kanji, such as 快晴.",
+    epAllEn: "Paginates the English list with <code>?limit=100&amp;offset=0</code> (limit up to 1000). <code>/all</code> is an alias.",
+    epAllJa: "Paginates the Japanese list the same way.",
+    epSearchEn: "Searches English words with <code>mode=prefix|contains|suffix</code> and optional <code>limit</code>. <code>/search</code> is an alias.",
+    epSearchJa: "Searches Japanese words the same way.",
+    epWords: "Checks whether a word exists. Words written only in kanji are checked against the Japanese list; kanji words never appear in the English endpoints.",
+    epRaw: "Raw English list, one word per line.",
+    epKanjiRaw: "Raw Japanese list, one word per line (CC BY-SA 4.0).",
+    credits: "The kanji word list uses the <a href='https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project'>JMdict</a> dictionary file, the property of the <a href='https://www.edrdg.org/'>Electronic Dictionary Research and Development Group</a>, used in conformance with the Group's <a href='https://www.edrdg.org/edrdg/licence.html'>licence</a>, together with <a href='https://www.wiktionary.org/'>Wiktionary</a> (18 language editions, via <a href='https://kaikki.org/'>Kaikki.org</a>), <a href='https://bond-lab.github.io/wnja/'>Japanese WordNet</a>, <a href='https://www.wikidata.org/wiki/Wikidata:Lexicographical_data'>Wikidata</a>, <a href='https://github.com/WorksApplications/SudachiDict'>SudachiDict</a>, <a href='https://github.com/google/mozc'>Mozc</a>, <a href='https://clrd.ninjal.ac.jp/unidic/'>UniDic</a>, <a href='https://open-jtalk.sourceforge.net/'>NAIST-jdic and UniDic-CSJ</a> and <a href='https://github.com/taku910/mecab/tree/master/mecab-ipadic'>IPAdic</a>. The kanji word list is licensed under <a href='https://creativecommons.org/licenses/by-sa/4.0/'>CC BY-SA 4.0</a>."
   },
   ja: {
     title: "Word API",
-    intro: "670,741 語の単語リストからランダムなワードを返す API です。",
-    button: "ランダム取得",
+    intro: "670,741 語の英単語と、漢字だけで書かれた日本語の単語 290,586 語から、ランダムな単語を返す API です。",
+    buttonEn: "英単語をランダム取得",
+    buttonJa: "日本語をランダム取得",
     endpoints: "エンドポイント",
     thMethod: "メソッド &amp; パス",
     thDesc: "説明",
-    epWord: "ランダムな単語を1つ返します。<code>?count=N</code> (1-100) で複数取得。POST は JSON ボディ可。",
-    epAll: "全単語をページネーション表示します。<code>?limit=100&amp;offset=0</code> (limit は最大 1000)。",
-    epSearch: "単語を検索します。<code>mode=prefix|contains|suffix</code>、<code>limit</code> 指定可。",
-    epWords: "単語がリストに存在するか確認します。",
+    epWord: "ランダムな英単語を1つ返します。<code>?count=N</code> (1-100) で複数取得。POST は JSON ボディ可。",
     epRandomEn: "<code>/word</code> と同じです。",
-    epRandomJa: "漢字のみで書かれた日本語の単語をランダムに返します (読み・意味付き)。<code>?count=N</code> (1-100) で複数取得。",
-    epKanji: "快晴のような漢字のみで書かれた日本語の単語 (290,650 語) を検索し、読みと英語・日本語の意味を返します。漢字の単語は英語のエンドポイントには出ません。",
-    epRaw: "生データ (1行1語)。",
-    epKanjiRaw: "漢字の単語の生データ (<code>00</code>〜<code>7f</code> の 128 分割、CC BY-SA 4.0)。",
-    credits: "漢字の単語データは <a href='https://www.edrdg.org/'>Electronic Dictionary Research and Development Group</a> が所有する <a href='https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project'>JMdict</a> を同グループの<a href='https://www.edrdg.org/edrdg/licence.html'>ライセンス</a>に従って使用し、<a href='https://www.wiktionary.org/'>Wiktionary</a> (18 言語版、<a href='https://kaikki.org/'>Kaikki.org</a> 経由)、<a href='https://bond-lab.github.io/wnja/'>日本語 WordNet</a>、<a href='https://www.wikidata.org/wiki/Wikidata:Lexicographical_data'>Wikidata</a>、<a href='https://github.com/WorksApplications/SudachiDict'>SudachiDict</a>、<a href='https://github.com/google/mozc'>Mozc</a>、<a href='https://clrd.ninjal.ac.jp/unidic/'>UniDic</a>、<a href='https://open-jtalk.sourceforge.net/'>NAIST-jdic・UniDic-CSJ</a>、<a href='https://github.com/taku910/mecab/tree/master/mecab-ipadic'>IPAdic</a> と統合しています。漢字の単語データのライセンスは <a href='https://creativecommons.org/licenses/by-sa/4.0/'>CC BY-SA 4.0</a> です。"
+    epRandomJa: "快晴のような漢字だけで書かれた日本語の単語で、<code>/word</code> と同じことをします。",
+    epAllEn: "英単語をページネーション表示します。<code>?limit=100&amp;offset=0</code> (limit は最大 1000)。<code>/all</code> は別名です。",
+    epAllJa: "日本語の単語を同じようにページネーション表示します。",
+    epSearchEn: "英単語を検索します。<code>mode=prefix|contains|suffix</code>、<code>limit</code> 指定可。<code>/search</code> は別名です。",
+    epSearchJa: "日本語の単語を同じように検索します。",
+    epWords: "単語がリストに存在するか確認します。漢字だけの語は日本語のリストで確認します。漢字の単語は英語のエンドポイントには出ません。",
+    epRaw: "英単語の生データ (1行1語)。",
+    epKanjiRaw: "日本語の単語の生データ (1行1語、CC BY-SA 4.0)。",
+    credits: "漢字の単語リストは <a href='https://www.edrdg.org/'>Electronic Dictionary Research and Development Group</a> が所有する <a href='https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project'>JMdict</a> を同グループの<a href='https://www.edrdg.org/edrdg/licence.html'>ライセンス</a>に従って使用し、<a href='https://www.wiktionary.org/'>Wiktionary</a> (18 言語版、<a href='https://kaikki.org/'>Kaikki.org</a> 経由)、<a href='https://bond-lab.github.io/wnja/'>日本語 WordNet</a>、<a href='https://www.wikidata.org/wiki/Wikidata:Lexicographical_data'>Wikidata</a>、<a href='https://github.com/WorksApplications/SudachiDict'>SudachiDict</a>、<a href='https://github.com/google/mozc'>Mozc</a>、<a href='https://clrd.ninjal.ac.jp/unidic/'>UniDic</a>、<a href='https://open-jtalk.sourceforge.net/'>NAIST-jdic・UniDic-CSJ</a>、<a href='https://github.com/taku910/mecab/tree/master/mecab-ipadic'>IPAdic</a> と統合しています。漢字の単語リストのライセンスは <a href='https://creativecommons.org/licenses/by-sa/4.0/'>CC BY-SA 4.0</a> です。"
   }
 };
 
@@ -150,17 +156,24 @@ for (const link of document.querySelectorAll("[data-lang]")) {
 const wordEl = document.getElementById("word");
 const outEl = document.getElementById("out");
 
-async function load() {
-  const res = await fetch("/word");
-  const data = await res.json();
-  wordEl.textContent = data.word;
-  outEl.textContent = JSON.stringify(data, null, 2);
+async function load(path) {
+  try {
+    const res = await fetch(path);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+    wordEl.textContent = data.word;
+    outEl.textContent = JSON.stringify(data, null, 2);
+  } catch (e) {
+    wordEl.textContent = "—";
+    outEl.textContent = String(e);
+  }
 }
 
-document.getElementById("btn").addEventListener("click", load);
+document.getElementById("btn-en").addEventListener("click", () => load("/random/english"));
+document.getElementById("btn-ja").addEventListener("click", () => load("/random/japanese"));
 
 applyLang(detectLang());
-load();
+load("/random/english");
 </script>
 </body>
 </html>
