@@ -2,7 +2,7 @@
 
 [English](./README.md) | **日本語**
 
-670,741 語の英語単語リストからランダムな単語を返し、漢字で書かれた日本語の単語 227,101 語も検索できる、依存ライブラリ不要の小さな REST API です。[Cloudflare Pages Functions](https://developers.cloudflare.com/pages/functions/) 上で動作し、データベースも KV もバンドラも不要です。
+670,741 語の英語単語リストと、漢字で書かれた日本語の単語 290,650 語のリストから単語を返す、依存ライブラリ不要の小さな REST API です。[Cloudflare Pages Functions](https://developers.cloudflare.com/pages/functions/) 上で動作し、データベースも KV もバンドラも不要です。
 
 **[デモ](https://word-api.pages.dev)** · [MIT ライセンス](./LICENSE)
 
@@ -14,7 +14,7 @@ curl https://word-api.pages.dev/word
 ## 特徴
 
 - **670,741 語**を静的テキストファイルから直接配信
-- **漢字の単語 227,101 語**（快晴・鬱憤・憤怒など）を `/words/:kanji` で検索 — 読みと英語・日本語の意味を JMdict・日本語版 Wiktionary・SudachiDict・UniDic・IPAdic から統合。英単語リストとは別管理のため、`/word`・`/all`・`/search`・`/words.txt` には一切出ません
+- **漢字の単語 290,650 語**（快晴・鬱憤・憤怒など）— `/words/:kanji` で検索、`/random/japanese` でランダム取得。読みと英語・日本語の意味を 27 のソース（JMdict・18 言語版の Wiktionary・日本語 WordNet・Wikidata・SudachiDict・Mozc・UniDic・NAIST-jdic・IPAdic・UniDic-CSJ）から統合。英単語リストとは別管理のため、`/word`・`/all`・`/search`・`/words.txt` には一切出ません
 - **GET と POST** — パラメータはクエリ文字列でも JSON ボディでも指定可能
 - **ストレージコストゼロ** — KV / D1 不使用。単語リストは静的アセットで、アイソレートごとにメモリへキャッシュ
 - **CORS 対応** — 任意のブラウザオリジンから呼び出し可能
@@ -26,12 +26,15 @@ curl https://word-api.pages.dev/word
 |---|---|---|
 | GET / POST | `/word` | ランダムな単語を1つ返す |
 | GET / POST | `/word?count=N` | ランダムな単語を N 個（`1`〜`100`） |
+| GET / POST | `/random/english` | `/word` と同じ（`count` も指定可） |
+| GET / POST | `/random/japanese` | 漢字の単語をランダムに1つ、`?count=N` で N 個（`1`〜`100`）（[漢字の単語のランダム取得](#漢字の単語のランダム取得)を参照） |
 | GET / POST | `/all?limit=100&offset=0` | 全単語をページネーション取得（`limit` は最大 1000、デフォルト 100） |
 | GET / POST | `/search?q=app` | 単語検索（`mode=prefix\|contains\|suffix`、`limit` は最大 1000） |
 | GET / POST | `/words/:word` | 単語がリストに存在するか確認 |
 | GET / POST | `/words/:kanji` | 漢字のみで書かれた日本語の単語を検索（[漢字の単語検索](#漢字の単語検索)を参照） |
 | GET | `/words.txt` | 生データ（1行1語） |
-| GET | `/kanji/00.jsonl` … `/kanji/3f.jsonl` | 漢字の単語の生データ（64 分割、1行1 JSON オブジェクト） |
+| GET | `/kanji/00.jsonl` … `/kanji/7f.jsonl` | 漢字の単語の生データ（128 分割、1行1 JSON オブジェクト） |
+| GET | `/kanji/index.json` | 総語数とシャードごとの語数 |
 | GET | `/` | ランディングページ（ブラウザで試せます） |
 
 `/words.txt`・`/kanji/*.jsonl`・`/` を除き、レスポンスはすべて JSON です。未対応メソッドは `405` を返します。
@@ -67,7 +70,11 @@ curl -w " [%{http_code}]\n" https://word-api.pages.dev/words/zzzznotaword
 
 # 漢字の単語検索
 curl https://word-api.pages.dev/words/快晴
-# {"word":"快晴","exists":true,"type":"kanji","length":2,"readings":["かいせい"],"meanings":{"en":["clear weather; cloudless weather; good weather"],"ja":["雲がほとんどまたは全くない天気。気象観測では雲量1以下の天気をいう。"]},"sources":["jmdict","wiktionary","sudachi","unidic","ipadic"]}
+# {"word":"快晴","exists":true,"type":"kanji","length":2,"readings":["かいせい"],"meanings":{"en":["clear weather; cloudless weather; good weather"],"ja":["雲がほとんどまたは全くない天気。気象観測では雲量1以下の天気をいう。"]},"sources":["jmdict","wiktionary-ja","wiktionary-en","wordnet","wikidata","sudachi","unidic","naist-jdic","ipadic","mozc"]}
+
+# 漢字の単語をランダムに1つ
+curl https://word-api.pages.dev/random/japanese
+# {"word":"空中写真","type":"kanji","length":4,"readings":["くうちゅうしゃしん"],"meanings":{"en":["aerial photograph"],"ja":["飛行している航空機などから撮影した写真。航空写真。"]},"sources":["jmdict","wiktionary-ja","wiktionary-en","mozc"]}
 ```
 
 ### POST
@@ -92,11 +99,11 @@ curl -X POST https://word-api.pages.dev/all \
 
 ```bash
 curl https://word-api.pages.dev/words/鬱憤
-# {"word":"鬱憤","exists":true,"type":"kanji","length":2,"readings":["うっぷん"],"meanings":{"en":["resentment; grudge; pent-up anger; frustration; bitterness"],"ja":["胸中に憤りを抱くこと、そのようにして積もった怒り。"]},"sources":["jmdict","wiktionary","sudachi","unidic","ipadic"]}
+# {"word":"鬱憤","exists":true,"type":"kanji","length":2,"readings":["うっぷん"],"meanings":{"en":["resentment; grudge; pent-up anger; frustration; bitterness"],"ja":["胸中に憤りを抱くこと、そのようにして積もった怒り。"]},"sources":["jmdict","wiktionary-ja","wiktionary-en","wordnet","wikidata","sudachi","unidic","naist-jdic","ipadic","mozc"]}
 
 curl -X POST https://word-api.pages.dev/words/x \
   -H 'content-type: application/json' -d '{"word":"憤怒"}'
-# {"word":"憤怒","exists":true,"type":"kanji","length":2,"readings":["ふんぬ","ふんど"],"meanings":{"en":["anger; rage; resentment; indignation; exasperation"],"ja":["ひどく怒ること。","七つの大罪の一つ。"]},"sources":["jmdict","wiktionary","sudachi","unidic","ipadic"]}
+# {"word":"憤怒","exists":true,"type":"kanji","length":2,"readings":["ふんぬ","ふんど"],"meanings":{"en":["anger; rage; resentment; indignation; exasperation"],"ja":["ひどく怒ること。","七つの大罪の一つ。"]},"sources":["jmdict","wiktionary-ja","wiktionary-en","wordnet","wikidata","wiktionary-zh","wiktionary-fr","wiktionary-ko","wiktionary-ku","sudachi","unidic","naist-jdic","ipadic","mozc"]}
 
 curl -w " [%{http_code}]\n" https://word-api.pages.dev/words/汉字
 # {"word":"汉字","exists":false,"type":"kanji"} [404]
@@ -107,11 +114,28 @@ curl -w " [%{http_code}]\n" https://word-api.pages.dev/words/汉字
 | `type` | `"kanji"` | 漢字の単語検索の場合のみ付与 |
 | `length` | number | 文字数 |
 | `readings` | string[] | 読み（ひらがな。珈琲 → コーヒー のような外来語はカタカナ） |
-| `meanings.en` | string[] | JMdict の英語の意味（語義ごとに1要素） |
-| `meanings.ja` | string[] | 日本語版 Wiktionary の日本語の語釈 |
-| `sources` | string[] | その単語を収録しているソース: `jmdict`・`wiktionary`・`sudachi`・`unidic`・`ipadic` |
+| `meanings.en` | string[] | JMdict の英語の意味（語義ごとに1要素）。なければ英語版 Wiktionary、次に Wikidata |
+| `meanings.ja` | string[] | 日本語版 Wiktionary の日本語の語釈。なければ日本語 WordNet、次に Wikidata |
+| `sources` | string[] | その単語を収録しているソース（例: `jmdict`・`wiktionary-ja`・`wordnet`・`mozc`。[漢字の単語データ](#漢字の単語データ)を参照） |
 
 食べる・お茶のように漢字と仮名が混ざった語は漢字の単語データに含まれず、英単語リストで検索されて `404` になります。
+
+### 漢字の単語のランダム取得
+
+`/random/japanese` は漢字の単語データからランダムに1語を、検索結果と同じ形式（`exists` なし）で返します。`count`（`1`〜`100`）で複数取得でき、GET と POST の使い方は `/word` と同じです。`/random/english` は `/word` の別名で、英語と日本語のどちらも `/random/` 以下で取得できます。
+
+```bash
+curl https://word-api.pages.dev/random/japanese
+# {"word":"緑青","type":"kanji","length":2,"readings":["ろくしょう","りょくしょう"],"meanings":{"en":["verdigris; green rust; copper rust"],"ja":["銅やその合金が酸化により生じる緑色の錆。銅青。"]},"sources":["jmdict","wiktionary-ja","wiktionary-en","wordnet","wikidata","wiktionary-th","sudachi","unidic","naist-jdic","ipadic","mozc"]}
+
+curl "https://word-api.pages.dev/random/japanese?count=2"
+# {"words":[{"word":"事務局案","type":"kanji","length":4,"readings":["じむきょくあん"],"meanings":{"en":[],"ja":[]},"sources":["mozc"]},{"word":"妙算","type":"kanji","length":2,"readings":["みょうさん"],"meanings":{"en":[],"ja":[]},"sources":["unidic-csj"]}],"count":2}
+
+curl https://word-api.pages.dev/random/english
+# {"word":"biglaw"}
+```
+
+どの単語も同じ確率で選ばれます。1回のレスポンスに含まれる単語は重複せず同じシャードから選ばれるため、`count=100` でも読み込むシャードは1つだけです。
 
 ### エラー
 
@@ -129,7 +153,7 @@ curl -w " [%{http_code}]\n" https://word-api.pages.dev/words/汉字
 - `data/words.txt`（約 6 MB、1行1語）をビルド時に `public/` へコピーし、静的アセットとして配信します。
 - Functions はアイソレートごとに `env.ASSETS.fetch()` で一度だけ読み込み、パース済み配列をモジュールスコープに保持します。パースコストがかかるのはコールドスタート時のみです。
 - 乱数は `crypto.getRandomValues()` とリジェクションサンプリングを使用（剰余の偏りなし）。
-- `data/kanji/` には漢字の単語を 64 個の JSON Lines シャード（各約 550 KB）に分けて格納し、ビルド時に `public/kanji/` へコピーします。`/words/:kanji` は単語のハッシュ（FNV-1a）でシャードを決め、そのシャードだけをアイソレートごとに一度読み込んで `Map` に索引化します。コールドスタート時も軽く、2 回目以降の検索は O(1) です。
+- `data/kanji/` には漢字の単語を 128 個の JSON Lines シャード（各約 350 KB）に分けて格納し、シャードごとの語数を記録した `index.json` と一緒にビルド時に `public/kanji/` へコピーします。`/words/:kanji` は単語のハッシュ（FNV-1a）でシャードを決め、そのシャードだけをアイソレートごとに一度読み込んで `Map` に索引化します。コールドスタート時も軽く、2 回目以降の検索は O(1) です。`/random/japanese` は `index.json` を使って全シャードから一様にランダムな位置を選び、その位置を含むシャードだけを読み込みます。
 - データは読み取り専用のため、KV / D1 / R2 は不要です。
 
 ## プロジェクト構成
@@ -138,13 +162,15 @@ curl -w " [%{http_code}]\n" https://word-api.pages.dev/words/汉字
 .
 ├── data/
 │   ├── words.txt              # 元データ（670,741 行）
-│   └── kanji/00–3f.jsonl      # 漢字の単語データ（227,101 語、scripts/build-kanji.mjs で生成）
+│   └── kanji/                 # 漢字の単語データ（290,650 語。00–7f.jsonl と index.json、scripts/build-kanji.mjs で生成）
 ├── functions/
 │   ├── _lib/words.ts          # 共有: 読み込み/キャッシュ、JSON応答、CORS、乱数
-│   ├── _lib/kanji.ts          # 漢字の単語シャードの読み込みと検索
+│   ├── _lib/kanji.ts          # 漢字の単語シャードの読み込み・検索・ランダム選択
 │   ├── word.ts                # GET/POST /word
 │   ├── all.ts                 # GET/POST /all
 │   ├── search.ts              # GET/POST /search
+│   ├── random/english.ts      # GET/POST /random/english（/word と同じ）
+│   ├── random/japanese.ts     # GET/POST /random/japanese
 │   └── words/[word].ts        # GET/POST /words/:word と /words/:kanji
 ├── public/
 │   ├── index.html             # ランディングページ
@@ -171,7 +197,7 @@ npm run update:kanji  # 辞書を再取得して data/kanji/ を再生成
 
 `npm run build` はデータファイルを `public/` にコピーするだけです。Pages Functions は Wrangler が直接配信するため、バンドル手順はありません。
 
-`npm run update:kanji` は合計約 450 MB の辞書をダウンロードします。`KANJI_SOURCES=/path/to/dir` を指定するとダウンロードしたファイルを保存し、次回以降に再利用します。
+`npm run update:kanji` は合計約 1.3 GB の辞書をダウンロードします。`KANJI_SOURCES=/path/to/dir` を指定するとダウンロードしたファイルを保存し、次回以降に再利用します。
 
 ## 単語リスト
 
@@ -191,15 +217,27 @@ npm run update:kanji  # 辞書を再取得して data/kanji/ を再生成
 
 ## 漢字の単語データ
 
-`data/kanji/*.jsonl` は 1 行 1 JSON オブジェクトです。各単語は `FNV-1a(単語) % 64` 番のシャードに入り、シャード内はソート済みです。ファイルでは空のフィールドを省略しており、API が `[]` で補います。`npm run update:kanji`（`scripts/build-kanji.mjs`、依存なし）が以下の辞書をダウンロードし、漢字のみで書かれた語をすべて取り出します。
+`data/kanji/*.jsonl` は 1 行 1 JSON オブジェクトです。各単語は `FNV-1a(単語) % 128` 番のシャードに入り、シャード内はソート済みです。`data/kanji/index.json` には総語数とシャードごとの語数が入っています。ファイルでは空のフィールドを省略しており、API が `[]` で補います。`npm run update:kanji`（`scripts/build-kanji.mjs`、依存なし）が以下のソースをダウンロードし、漢字のみで書かれた語をすべて取り出します。数字は各ソースに収録されている語数で、多くの語は複数のソースに含まれています。
+
+読みと意味を持つ辞書:
 
 - Electronic Dictionary Research and Development Group（EDRDG）の [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) — 132,500 語（読み・英語の意味）。検索用の漢字表記（sK）は除外
-- [日本語版 Wiktionary](https://ja.wiktionary.org/)（[Kaikki.org](https://kaikki.org/jawiktionary/) による抽出データ）— 80,454 語（読み・日本語の語釈）
-- ワークスアプリケーションズの [SudachiDict](https://github.com/WorksApplications/SudachiDict)（small・core・notcore）— 139,638 語
-- UniDic コンソーシアムの [UniDic](https://clrd.ninjal.ac.jp/unidic/) 2.1.2 — 78,770 語
-- 奈良先端科学技術大学院大学の [IPAdic](https://github.com/taku910/mecab/tree/master/mecab-ipadic) — 45,496 語
+- [Wiktionary](https://www.wiktionary.org/) の 18 言語版にある日本語の項目（[Kaikki.org](https://kaikki.org/) による抽出データ）— 日本語版 (74,448)、英語版 (44,966)、中国語版 (20,826)、韓国語版 (6,255)、ロシア語版 (5,245)、フランス語版 (5,209)、タイ語版 (3,454)、チェコ語版 (2,866)、ポーランド語版 (2,557)、クルド語版 (2,135)、ポルトガル語版 (1,815)、ベトナム語版 (1,772)、イタリア語版 (1,579)、マレー語版 (939)、オランダ語版 (732)、トルコ語版 (473)、ギリシャ語版 (412)、ドイツ語版 (161)。読みは全言語版から、語釈は日本語版から、英語の意味は英語版から採用
+- [日本語 WordNet](https://bond-lab.github.io/wnja/) — 41,452 語（読み・日本語の定義文）
+- [Wikidata の語彙素](https://www.wikidata.org/wiki/Wikidata:Lexicographical_data) — 15,733 語（読み・英語/日本語の語義）
 
-形態素解析辞書（SudachiDict・UniDic・IPAdic）には人名・地名が約 100 万件含まれるため、これらからは一般語彙（名詞・代名詞・形状詞・副詞・連体詞・接続詞・感動詞。固有名詞と接辞は除く）だけを採用しています。読みは全ソースを統合し、JMdict と Wiktionary の表記を優先、形態素解析辞書のカタカナの読みはひらがなに変換しています。
+読みを持つ形態素解析辞書・日本語入力辞書:
+
+- ワークスアプリケーションズの [SudachiDict](https://github.com/WorksApplications/SudachiDict)（small・core・notcore）— 139,638 語
+- Google のオープンソース日本語入力 [Mozc](https://github.com/google/mozc) の辞書 — 120,668 語
+- UniDic コンソーシアムの [UniDic](https://clrd.ninjal.ac.jp/unidic/) 2.1.2 — 78,770 語
+- [Open JTalk](https://open-jtalk.sourceforge.net/) 1.11 同梱の NAIST-jdic — 47,984 語
+- 奈良先端科学技術大学院大学の [IPAdic](https://github.com/taku910/mecab/tree/master/mecab-ipadic) — 45,496 語
+- Open JTalk 1.11 同梱の UniDic-CSJ — 43,855 語
+
+固有名詞は、ソース側で区別されている場合はすべて除外しています（Wiktionary の固有名詞項目、Wikidata の固有名詞の語彙素、形態素解析辞書の固有名詞。形態素解析辞書だけで人名・地名が約 100 万件あります）。形態素解析辞書からは名詞・代名詞・形状詞・副詞・連体詞・接続詞・感動詞（接辞を除く）だけを採用し、Wiktionary の1文字の漢字項目と記号の項目も除外しています。
+
+読みは全ソースを統合し、JMdict と Wiktionary の表記を優先、それ以外のソースのカタカナの読みはひらがなに変換しています。意味は、英語は JMdict → 英語版 Wiktionary → Wikidata、日本語は日本語版 Wiktionary → 日本語 WordNet → Wikidata の順で、最初に意味を持っていたソースのものを使います。
 
 JMdict と Wiktionary が CC BY-SA 4.0 で提供されているため、`data/kanji/` も [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) で配布します。[EDRDG ライセンス](https://www.edrdg.org/edrdg/licence.html)はオンラインサービスにデータを最新に保つことを求めているため、定期的に（少なくとも月 1 回）`npm run update:kanji` を実行して再デプロイしてください。
 

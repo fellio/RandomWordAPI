@@ -31,7 +31,8 @@ async function handle(
   if (isKanjiWord(raw)) {
     const entry = await findKanjiWord(ctx, raw);
     if (!entry) return json({ word: raw, exists: false, type: "kanji" }, 404);
-    return json({ word: raw, exists: true, type: "kanji", length: [...raw].length, ...entry });
+    const { word: kanji, ...details } = entry;
+    return json({ word: kanji, exists: true, ...details });
   }
   const word = raw.toLowerCase();
   if (!word) return errorJson("word is required");

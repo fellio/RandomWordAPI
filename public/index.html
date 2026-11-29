@@ -63,6 +63,8 @@
   <tr><td><code>GET/POST /word</code></td><td data-i18n="epWord"></td></tr>
   <tr><td><code>GET/POST /all</code></td><td data-i18n="epAll"></td></tr>
   <tr><td><code>GET/POST /search?q=app</code></td><td data-i18n="epSearch"></td></tr>
+  <tr><td><code>GET/POST /random/english</code></td><td data-i18n="epRandomEn"></td></tr>
+  <tr><td><code>GET/POST /random/japanese</code></td><td data-i18n="epRandomJa"></td></tr>
   <tr><td><code>GET/POST /words/:word</code></td><td data-i18n="epWords"></td></tr>
   <tr><td><code>GET/POST /words/:kanji</code></td><td data-i18n="epKanji"></td></tr>
   <tr><td><code>GET /words.txt</code></td><td data-i18n="epRaw"></td></tr>
@@ -85,10 +87,12 @@ const I18N = {
     epAll: "Paginates the full list with <code>?limit=100&amp;offset=0</code> (limit up to 1000).",
     epSearch: "Searches words with <code>mode=prefix|contains|suffix</code> and optional <code>limit</code>.",
     epWords: "Checks whether a word exists in the list.",
-    epKanji: "Looks up a Japanese word written only in kanji, such as 快晴 (227,101 words), and returns its readings and English/Japanese meanings. Kanji words never appear in the other endpoints.",
+    epRandomEn: "Same as <code>/word</code>.",
+    epRandomJa: "Returns a random Japanese word written only in kanji with its readings and meanings. Use <code>?count=N</code> (1-100) for several.",
+    epKanji: "Looks up a Japanese word written only in kanji, such as 快晴 (290,650 words), and returns its readings and English/Japanese meanings. Kanji words never appear in the English endpoints.",
     epRaw: "Raw data, one word per line.",
-    epKanjiRaw: "Raw kanji-word data in 64 shards (<code>00</code>–<code>3f</code>, CC BY-SA 4.0).",
-    credits: "Kanji word data uses the <a href='https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project'>JMdict</a> dictionary file, the property of the <a href='https://www.edrdg.org/'>Electronic Dictionary Research and Development Group</a>, used in conformance with the Group's <a href='https://www.edrdg.org/edrdg/licence.html'>licence</a>, together with <a href='https://ja.wiktionary.org/'>Japanese Wiktionary</a> (via <a href='https://kaikki.org/jawiktionary/'>Kaikki.org</a>), <a href='https://github.com/WorksApplications/SudachiDict'>SudachiDict</a>, <a href='https://clrd.ninjal.ac.jp/unidic/'>UniDic</a> and <a href='https://github.com/taku910/mecab/tree/master/mecab-ipadic'>IPAdic</a>. The kanji word data is licensed under <a href='https://creativecommons.org/licenses/by-sa/4.0/'>CC BY-SA 4.0</a>."
+    epKanjiRaw: "Raw kanji-word data in 128 shards (<code>00</code>–<code>7f</code>, CC BY-SA 4.0).",
+    credits: "Kanji word data uses the <a href='https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project'>JMdict</a> dictionary file, the property of the <a href='https://www.edrdg.org/'>Electronic Dictionary Research and Development Group</a>, used in conformance with the Group's <a href='https://www.edrdg.org/edrdg/licence.html'>licence</a>, together with <a href='https://www.wiktionary.org/'>Wiktionary</a> (18 language editions, via <a href='https://kaikki.org/'>Kaikki.org</a>), <a href='https://bond-lab.github.io/wnja/'>Japanese WordNet</a>, <a href='https://www.wikidata.org/wiki/Wikidata:Lexicographical_data'>Wikidata</a>, <a href='https://github.com/WorksApplications/SudachiDict'>SudachiDict</a>, <a href='https://github.com/google/mozc'>Mozc</a>, <a href='https://clrd.ninjal.ac.jp/unidic/'>UniDic</a>, <a href='https://open-jtalk.sourceforge.net/'>NAIST-jdic and UniDic-CSJ</a> and <a href='https://github.com/taku910/mecab/tree/master/mecab-ipadic'>IPAdic</a>. The kanji word data is licensed under <a href='https://creativecommons.org/licenses/by-sa/4.0/'>CC BY-SA 4.0</a>."
   },
   ja: {
     title: "Word API",
@@ -101,10 +105,12 @@ const I18N = {
     epAll: "全単語をページネーション表示します。<code>?limit=100&amp;offset=0</code> (limit は最大 1000)。",
     epSearch: "単語を検索します。<code>mode=prefix|contains|suffix</code>、<code>limit</code> 指定可。",
     epWords: "単語がリストに存在するか確認します。",
-    epKanji: "快晴のような漢字のみで書かれた日本語の単語 (227,101 語) を検索し、読みと英語・日本語の意味を返します。漢字の単語は他のエンドポイントには出ません。",
+    epRandomEn: "<code>/word</code> と同じです。",
+    epRandomJa: "漢字のみで書かれた日本語の単語をランダムに返します (読み・意味付き)。<code>?count=N</code> (1-100) で複数取得。",
+    epKanji: "快晴のような漢字のみで書かれた日本語の単語 (290,650 語) を検索し、読みと英語・日本語の意味を返します。漢字の単語は英語のエンドポイントには出ません。",
     epRaw: "生データ (1行1語)。",
-    epKanjiRaw: "漢字の単語の生データ (<code>00</code>〜<code>3f</code> の 64 分割、CC BY-SA 4.0)。",
-    credits: "漢字の単語データは <a href='https://www.edrdg.org/'>Electronic Dictionary Research and Development Group</a> が所有する <a href='https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project'>JMdict</a> を同グループの<a href='https://www.edrdg.org/edrdg/licence.html'>ライセンス</a>に従って使用し、<a href='https://ja.wiktionary.org/'>日本語版 Wiktionary</a> (<a href='https://kaikki.org/jawiktionary/'>Kaikki.org</a> 経由)、<a href='https://github.com/WorksApplications/SudachiDict'>SudachiDict</a>、<a href='https://clrd.ninjal.ac.jp/unidic/'>UniDic</a>、<a href='https://github.com/taku910/mecab/tree/master/mecab-ipadic'>IPAdic</a> と統合しています。漢字の単語データのライセンスは <a href='https://creativecommons.org/licenses/by-sa/4.0/'>CC BY-SA 4.0</a> です。"
+    epKanjiRaw: "漢字の単語の生データ (<code>00</code>〜<code>7f</code> の 128 分割、CC BY-SA 4.0)。",
+    credits: "漢字の単語データは <a href='https://www.edrdg.org/'>Electronic Dictionary Research and Development Group</a> が所有する <a href='https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project'>JMdict</a> を同グループの<a href='https://www.edrdg.org/edrdg/licence.html'>ライセンス</a>に従って使用し、<a href='https://www.wiktionary.org/'>Wiktionary</a> (18 言語版、<a href='https://kaikki.org/'>Kaikki.org</a> 経由)、<a href='https://bond-lab.github.io/wnja/'>日本語 WordNet</a>、<a href='https://www.wikidata.org/wiki/Wikidata:Lexicographical_data'>Wikidata</a>、<a href='https://github.com/WorksApplications/SudachiDict'>SudachiDict</a>、<a href='https://github.com/google/mozc'>Mozc</a>、<a href='https://clrd.ninjal.ac.jp/unidic/'>UniDic</a>、<a href='https://open-jtalk.sourceforge.net/'>NAIST-jdic・UniDic-CSJ</a>、<a href='https://github.com/taku910/mecab/tree/master/mecab-ipadic'>IPAdic</a> と統合しています。漢字の単語データのライセンスは <a href='https://creativecommons.org/licenses/by-sa/4.0/'>CC BY-SA 4.0</a> です。"
   }
 };
 
